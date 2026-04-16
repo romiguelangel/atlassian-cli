@@ -86,13 +86,25 @@ func IsNullValue(v string) bool {
 // It handles special cases like:
 //   - option fields: wraps value as {"value": "..."}
 //   - array fields: wraps value as [{"value": "..."}] or []string{...}
+//   - component/version/group arrays: wraps as [{"id": "..."}] for numeric or [{"name": "..."}] for names
 //   - user fields: wraps value as {"accountId": "..."}
 //   - number fields: converts string to float64
 //   - issuelink fields (e.g., parent): wraps value as {"key": "..."} or {"id": "..."}
 //   - textarea custom fields: converts to ADF document
+//   - JSON values: parses JSON strings (starting with [ or {) directly
 func FormatFieldValue(field *Field, value string) any {
 	if field == nil {
 		return value
+	}
+
+	// If value looks like JSON (starts with [ or {), try to parse it
+	trimmed := strings.TrimSpace(value)
+	if len(trimmed) > 0 && (trimmed[0] == '[' || trimmed[0] == '{') {
+		var parsed any
+		if err := json.Unmarshal([]byte(trimmed), &parsed); err == nil {
+			return parsed
+		}
+		// If JSON parsing fails, fall through to regular processing
 	}
 
 	if field.Schema.Custom == "com.atlassian.jira.plugin.system.customfieldtypes:textarea" {
@@ -114,6 +126,13 @@ func FormatFieldValue(field *Field, value string) any {
 	case "array":
 		if field.Schema.Items == "option" {
 			return []map[string]string{{"value": value}}
+		}
+		if field.Schema.Items == "component" || field.Schema.Items == "version" || field.Schema.Items == "group" {
+			// Components, versions, and groups accept {"id": "..."} for numeric IDs or {"name": "..."} for names
+			if _, err := strconv.Atoi(value); err == nil {
+				return []map[string]string{{"id": value}}
+			}
+			return []map[string]string{{"name": value}}
 		}
 		return []string{value}
 	case "user":

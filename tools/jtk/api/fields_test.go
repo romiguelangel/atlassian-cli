@@ -441,6 +441,84 @@ func TestFormatFieldValue(t *testing.T) {
 			value: "20001",
 			want:  map[string]string{"id": "20001"},
 		},
+		{
+			name: "component field by ID - wraps in array with id map",
+			field: &Field{
+				ID:   "components",
+				Name: "Components",
+				Schema: FieldSchema{
+					Type:  "array",
+					Items: "component",
+				},
+			},
+			value: "10201",
+			want:  []map[string]string{{"id": "10201"}},
+		},
+		{
+			name: "component field by name - wraps in array with name map",
+			field: &Field{
+				ID:   "components",
+				Name: "Components",
+				Schema: FieldSchema{
+					Type:  "array",
+					Items: "component",
+				},
+			},
+			value: "Service 2",
+			want:  []map[string]string{{"name": "Service 2"}},
+		},
+		{
+			name: "component field with JSON array - parses JSON",
+			field: &Field{
+				ID:   "components",
+				Name: "Components",
+				Schema: FieldSchema{
+					Type:  "array",
+					Items: "component",
+				},
+			},
+			value: `[{"id":"10201"}]`,
+			want:  []any{map[string]any{"id": "10201"}},
+		},
+		{
+			name: "component field with JSON object - parses JSON",
+			field: &Field{
+				ID:   "components",
+				Name: "Components",
+				Schema: FieldSchema{
+					Type:  "array",
+					Items: "component",
+				},
+			},
+			value: `{"id":"10201"}`,
+			want:  map[string]any{"id": "10201"},
+		},
+		{
+			name: "version field by ID - wraps in array with id map",
+			field: &Field{
+				ID:   "fixVersions",
+				Name: "Fix Versions",
+				Schema: FieldSchema{
+					Type:  "array",
+					Items: "version",
+				},
+			},
+			value: "10100",
+			want:  []map[string]string{{"id": "10100"}},
+		},
+		{
+			name: "version field by name - wraps in array with name map",
+			field: &Field{
+				ID:   "fixVersions",
+				Name: "Fix Versions",
+				Schema: FieldSchema{
+					Type:  "array",
+					Items: "version",
+				},
+			},
+			value: "v1.0.0",
+			want:  []map[string]string{{"name": "v1.0.0"}},
+		},
 	}
 
 	for _, tt := range tests {
@@ -564,6 +642,12 @@ func TestMergeFieldValues(t *testing.T) {
 			newVal:   []string{"array value"},
 			want:     []string{"array value"},
 		},
+		{
+			name:     "merge component arrays",
+			existing: []map[string]string{{"id": "10200"}},
+			newVal:   []map[string]string{{"id": "10201"}},
+			want:     []map[string]string{{"id": "10200"}, {"id": "10201"}},
+		},
 	}
 
 	for _, tt := range tests {
@@ -613,4 +697,88 @@ func TestIsNullValue(t *testing.T) {
 			testutil.Equal(t, IsNullValue(tt.input), tt.want)
 		})
 	}
+}
+
+func TestFormatFieldValue_ComponentsIntegration(t *testing.T) {
+	componentField := &Field{
+		ID:   "components",
+		Name: "Components",
+		Schema: FieldSchema{
+			Type:  "array",
+			Items: "component",
+		},
+	}
+
+	t.Run("single component by ID", func(t *testing.T) {
+		got := FormatFieldValue(componentField, "10201")
+		want := []map[string]string{{"id": "10201"}}
+		testutil.Equal(t, got, want)
+	})
+
+	t.Run("single component by name", func(t *testing.T) {
+		got := FormatFieldValue(componentField, "Service 2")
+		want := []map[string]string{{"name": "Service 2"}}
+		testutil.Equal(t, got, want)
+	})
+
+	t.Run("multiple components via merge - by ID", func(t *testing.T) {
+		// Simulates: --field components=10200 --field components=10201
+		v1 := FormatFieldValue(componentField, "10200")
+		v2 := FormatFieldValue(componentField, "10201")
+		merged := MergeFieldValues(v1, v2)
+
+		want := []map[string]string{
+			{"id": "10200"},
+			{"id": "10201"},
+		}
+		testutil.Equal(t, merged, want)
+	})
+
+	t.Run("multiple components via merge - by name", func(t *testing.T) {
+		// Simulates: --field components="Service 1" --field components="Service 2"
+		v1 := FormatFieldValue(componentField, "Service 1")
+		v2 := FormatFieldValue(componentField, "Service 2")
+		merged := MergeFieldValues(v1, v2)
+
+		want := []map[string]string{
+			{"name": "Service 1"},
+			{"name": "Service 2"},
+		}
+		testutil.Equal(t, merged, want)
+	})
+
+	t.Run("JSON array format", func(t *testing.T) {
+		// Simulates: --field 'components=[{"id":"10201"}]'
+		got := FormatFieldValue(componentField, `[{"id":"10201"}]`)
+		// JSON parsing returns []any with map[string]any elements
+		want := []any{map[string]any{"id": "10201"}}
+		testutil.Equal(t, got, want)
+	})
+
+	t.Run("JSON array with multiple components", func(t *testing.T) {
+		// Simulates: --field 'components=[{"id":"10200"},{"id":"10201"}]'
+		got := FormatFieldValue(componentField, `[{"id":"10200"},{"id":"10201"}]`)
+		want := []any{
+			map[string]any{"id": "10200"},
+			map[string]any{"id": "10201"},
+		}
+		testutil.Equal(t, got, want)
+	})
+
+	t.Run("JSON object format", func(t *testing.T) {
+		// Simulates: --field 'components={"id":"10201"}'
+		got := FormatFieldValue(componentField, `{"id":"10201"}`)
+		want := map[string]any{"id": "10201"}
+		testutil.Equal(t, got, want)
+	})
+
+	t.Run("mixed ID and name formats in JSON", func(t *testing.T) {
+		// Simulates: --field 'components=[{"id":"10201"},{"name":"Service 2"}]'
+		got := FormatFieldValue(componentField, `[{"id":"10201"},{"name":"Service 2"}]`)
+		want := []any{
+			map[string]any{"id": "10201"},
+			map[string]any{"name": "Service 2"},
+		}
+		testutil.Equal(t, got, want)
+	})
 }
