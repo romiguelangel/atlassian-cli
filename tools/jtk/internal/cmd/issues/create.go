@@ -44,7 +44,17 @@ func newCreateCmd(opts *root.Options) *cobra.Command {
   jtk issues create --project MYPROJECT --type Task --summary "Their task" --assignee user@example.com
 
   # Create with custom fields
-  jtk issues create --project MYPROJECT --type Story --summary "New feature" --field priority=High`,
+  jtk issues create --project MYPROJECT --type Story --summary "New feature" --field priority=High
+
+  # Create with a single component (by ID or name)
+  jtk issues create --project MYPROJECT --type Task --summary "Backend fix" --field components=10200
+  jtk issues create --project MYPROJECT --type Task --summary "Backend fix" --field components="Service 1"
+
+  # Create with multiple components
+  jtk issues create --project MYPROJECT --type Task --summary "Multi-service" --field components=10200 --field components=10201
+
+  # Create with components using JSON format
+  jtk issues create --project MYPROJECT --type Task --summary "JSON format" --field 'components=[{"id":"10200"},{"name":"Service 2"}]'`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runCreate(cmd.Context(), opts, project, issueType, summary, description, parent, assignee, fields)
 		},

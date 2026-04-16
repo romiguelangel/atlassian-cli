@@ -50,7 +50,14 @@ transparently (since the standard update API does not support type changes).`,
   jtk issues update PROJ-123 --assignee none
 
   # Update custom fields
-  jtk issues update PROJ-123 --field priority=High --field "Story Points"=5`,
+  jtk issues update PROJ-123 --field priority=High --field "Story Points"=5
+
+  # Update components (by ID or name)
+  jtk issues update PROJ-123 --field components=10200 --field components=10201
+  jtk issues update PROJ-123 --field components="Service 1" --field components="Service 2"
+
+  # Update components using JSON format
+  jtk issues update PROJ-123 --field 'components=[{"id":"10200"},{"name":"Service 2"}]'`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runUpdate(cmd.Context(), opts, args[0], summary, description, parent, assignee, issueType, fields)
